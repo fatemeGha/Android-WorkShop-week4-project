@@ -21,7 +21,8 @@ data class Expense(
     val title: String,
     val amount: Long,
     val paidById: String,
-    val participantIds: List<String>
+    val participantIds: List<String>,
+    val category: ExpenseCategory = ExpenseCategory.Other
 )
 
 /**

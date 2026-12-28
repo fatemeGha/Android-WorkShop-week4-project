@@ -45,6 +45,9 @@ object GroupStore {
         updateGroup(groupId) { it.copy(expenses = it.expenses.filterNot { it.id == expenseId }) }
     }
 
+    fun expensesByCategory(groupId: String, category: ExpenseCategory): List<Expense> =
+        groupById(groupId)?.expenses.orEmpty().filter { it.category == category }
+
     private fun updateGroup(groupId: String, transform: (Group) -> Group) {
         val index = groups.indexOfFirst { it.id == groupId }
         if (index >= 0) {

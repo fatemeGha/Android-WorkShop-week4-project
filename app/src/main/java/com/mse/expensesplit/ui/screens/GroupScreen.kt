@@ -27,19 +27,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import com.mse.expensesplit.data.Expense
+import com.mse.expensesplit.data.ExpenseCategory
 import com.mse.expensesplit.data.Group
 import com.mse.expensesplit.data.GroupStore
 import com.mse.expensesplit.data.Member
-import com.mse.expensesplit.data.SettlementCalculator
+import com.mse.expensesplit.data.expenseCategoryOptions
 import com.mse.expensesplit.ui.components.NumberInput
 import com.mse.expensesplit.ui.components.PrimaryButton
 import com.mse.expensesplit.ui.components.SecondaryButton
 import com.mse.expensesplit.ui.components.SelectInput
 import com.mse.expensesplit.ui.components.TextInput
 import com.mse.expensesplit.ui.theme.Dimens
-import java.util.Locale
 
 /**
  * Field errors of the expense form. A null field means that field is valid.
@@ -81,13 +80,13 @@ fun validateExpenseForm(
 }
 
 /**
- * One open group: its members, the Add Expense form, and the receipt with
- * the transfers that settle the group. Opened from a group row on Home.
+ * One open group: its members, the Add Expense form, and a way to open the group's receipt. Opened from a group row on Home.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupScreen(
-    groupId: String
+    groupId: String,
+    onOpenReceipt: () -> Unit
 ) {
     val group = GroupStore.groupById(groupId)
 
@@ -117,8 +116,13 @@ fun GroupScreen(
                 MembersSection(group)
                 HorizontalDivider()
                 ExpenseForm(group)
-                HorizontalDivider()
-                ReceiptSection(group)
+                SecondaryButton(
+                    text = "View receipt",
+                    onClick = onOpenReceipt,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("viewReceipt")
+                )
             }
         }
     }
@@ -172,6 +176,7 @@ private fun ExpenseForm(group: Group) {
     var amountText by rememberSaveable(group.id) { mutableStateOf("") }
     var payerId by rememberSaveable(group.id) { mutableStateOf<String?>(null) }
     var participantIds by remember(group.id) { mutableStateOf(setOf<String>()) }
+    var category by rememberSaveable(group.id) { mutableStateOf(ExpenseCategory.Other.name) }
     var errors by remember(group.id) { mutableStateOf(ExpenseFormErrors()) }
 
     Text("Add expense", style = MaterialTheme.typography.titleMedium)
@@ -204,6 +209,16 @@ private fun ExpenseForm(group: Group) {
             .testTag("payer")
     )
     FieldError(errors.payer, "payerError")
+
+    SelectInput(
+        label = "Category",
+        options = expenseCategoryOptions.map { it.name },
+        selectedOption = category,
+        onOptionSelected = { category = it },
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("expenseCategory")
+    )
 
     Text("Shared by", style = MaterialTheme.typography.bodyLarge)
     group.members.forEach { member ->
@@ -240,71 +255,21 @@ private fun ExpenseForm(group: Group) {
                         title = title.trim(),
                         amount = amountText.toLong(),
                         paidById = payerId!!,
-                        participantIds = group.members.map { it.id }.filter { it in participantIds }
+                        participantIds = group.members.map { it.id }.filter { it in participantIds },
+                        category = ExpenseCategory.valueOf(category)
                     )
                 )
                 title = ""
                 amountText = ""
                 payerId = null
                 participantIds = emptySet()
+                category = ExpenseCategory.Other.name
             }
         },
         modifier = Modifier
             .fillMaxWidth()
             .testTag("saveExpense")
     )
-}
-
-@Composable
-private fun ReceiptSection(group: Group) {
-    Text("Receipt", style = MaterialTheme.typography.titleMedium)
-    if (group.expenses.isEmpty()) {
-        Text(
-            "No expenses yet.",
-            modifier = Modifier.testTag("receiptEmpty"),
-            style = MaterialTheme.typography.bodyMedium
-        )
-        return
-    }
-
-    val nameOf: (String) -> String = { id -> group.members.firstOrNull { it.id == id }?.name ?: "?" }
-
-    group.expenses.forEach { expense ->
-        Column(modifier = Modifier.testTag("receiptRow")) {
-            Text(
-                "${expense.title}: ${formatTomans(expense.amount)}",
-                style = MaterialTheme.typography.bodyLarge
-            )
-            Text(
-                "Paid by ${nameOf(expense.paidById)} · shared by ${expense.participantIds.joinToString("، ") { nameOf(it) }}",
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
-    }
-
-    Text(
-        "Total: ${formatTomans(group.expenses.sumOf { it.amount })}",
-        modifier = Modifier.testTag("receiptTotal"),
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-    )
-
-    Text("Who pays whom", style = MaterialTheme.typography.titleSmall)
-    val transfers = SettlementCalculator.calculateTransfers(group.members, group.expenses)
-    if (transfers.isEmpty()) {
-        Text(
-            "Everyone is settled. No payments needed.",
-            modifier = Modifier.testTag("noTransfers"),
-            style = MaterialTheme.typography.bodyMedium
-        )
-    } else {
-        transfers.forEach { transfer ->
-            Text(
-                "${nameOf(transfer.fromId)} pays ${nameOf(transfer.toId)} ${formatTomans(transfer.amount)}",
-                modifier = Modifier.testTag("transferRow"),
-                style = MaterialTheme.typography.bodyLarge
-            )
-        }
-    }
 }
 
 @Composable
@@ -319,4 +284,3 @@ private fun FieldError(message: String?, tag: String) {
     }
 }
 
-private fun formatTomans(amount: Long): String = String.format(Locale.US, "%,d tomans", amount)
