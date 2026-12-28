@@ -24,7 +24,7 @@ class GroupScreenSmokeTest {
     @Test
     fun groupScreen_showsExpenseForm() {
         val group = GroupStore.createGroup("Trip")
-        rule.setContent { ExpenseSplitTheme { GroupScreen(group.id) } }
+        rule.setContent { ExpenseSplitTheme { GroupScreen(group.id, onOpenReceipt = {}) } }
 
         rule.onNodeWithTag("expenseTitle").assertIsDisplayed()
         rule.onNodeWithTag("receiptEmpty").assertIsDisplayed()
