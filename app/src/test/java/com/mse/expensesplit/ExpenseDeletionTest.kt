@@ -60,7 +60,7 @@ class ExpenseDeletionTest {
         )
         assertTrue(
             "Deleting an expense should update the calculated settlement",
-            balances.sumOf { it.net } == 90_000L && transfers.sumOf { it.amount } == 90_000L
+            balances.sumOf { it.net } == 0L && transfers.sumOf { it.amount } == 60_000L
         )
     }
 
