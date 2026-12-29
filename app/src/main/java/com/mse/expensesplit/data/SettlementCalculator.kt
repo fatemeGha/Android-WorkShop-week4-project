@@ -23,7 +23,9 @@ data class Expense(
     val paidById: String,
     val participantIds: List<String>,
     val category: ExpenseCategory = ExpenseCategory.Other
-)
+) {
+    var dueAt: java.time.Instant? = null
+}
 
 /**
  * Net position of one member: everything they paid minus everything they owe.

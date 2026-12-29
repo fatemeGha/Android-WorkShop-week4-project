@@ -36,6 +36,9 @@ import com.mse.expensesplit.data.Group
 import com.mse.expensesplit.data.GroupStore
 import com.mse.expensesplit.data.SettlementCalculator
 import com.mse.expensesplit.data.expenseCategoryOptions
+import java.time.Clock
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import com.mse.expensesplit.ui.components.PrimaryButton
 import com.mse.expensesplit.ui.components.SecondaryButton
 import com.mse.expensesplit.ui.components.SelectInput
@@ -179,6 +182,30 @@ private fun ReceiptContent(group: Group, modifier: Modifier = Modifier) {
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = OnSecondaryContainer
                             )
+                            expense.dueAt?.let { due ->
+                                Text(
+                                    "Due ${due.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))}",
+                                    modifier = Modifier.testTag("expenseDue_${expense.id}"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = OnSecondaryContainer
+                                )
+                            }
+                            GroupStore.sharesOf(group.id, expense.id).forEach { share ->
+                                val status = GroupStore.shareStatus(group.id, expense.id, share.memberId, Clock.systemDefaultZone())
+                                Text(
+                                    "${nameOf(share.memberId)} owes ${formatTomans(share.amount)} · $status",
+                                    modifier = Modifier.testTag("share_${expense.id}_${share.memberId}"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = OnSecondaryContainer
+                                )
+                                if (status != null && status.name != "PAID") {
+                                    SecondaryButton(
+                                        text = "Mark ${nameOf(share.memberId)} paid",
+                                        onClick = { GroupStore.markSharePaid(group.id, expense.id, share.memberId) },
+                                        modifier = Modifier.testTag("markPaid_${expense.id}_${share.memberId}")
+                                    )
+                                }
+                            }
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(

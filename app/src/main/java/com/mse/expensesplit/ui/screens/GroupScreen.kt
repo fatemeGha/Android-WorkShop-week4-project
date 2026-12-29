@@ -39,6 +39,10 @@ import com.mse.expensesplit.ui.components.SecondaryButton
 import com.mse.expensesplit.ui.components.SelectInput
 import com.mse.expensesplit.ui.components.TextInput
 import com.mse.expensesplit.ui.theme.Dimens
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Field errors of the expense form. A null field means that field is valid.
@@ -47,10 +51,11 @@ data class ExpenseFormErrors(
     val title: String? = null,
     val amount: String? = null,
     val payer: String? = null,
-    val participants: String? = null
+    val participants: String? = null,
+    val due: String? = null
 ) {
     val isValid: Boolean
-        get() = title == null && amount == null && payer == null && participants == null
+        get() = title == null && amount == null && payer == null && participants == null && due == null
 }
 
 /**
@@ -62,7 +67,8 @@ fun validateExpenseForm(
     amountText: String,
     payerId: String?,
     participantIds: Set<String>,
-    members: List<Member>
+    members: List<Member>,
+    dueText: String = "set"
 ): ExpenseFormErrors {
     val memberIds = members.map { it.id }.toSet()
     val amount = amountText.toLongOrNull()
@@ -75,7 +81,8 @@ fun validateExpenseForm(
             else -> null
         },
         payer = if (payerId == null || payerId !in memberIds) "Choose who paid." else null,
-        participants = if (participantIds.none { it in memberIds }) "Choose at least one participant." else null
+        participants = if (participantIds.none { it in memberIds }) "Choose at least one participant." else null,
+        due = if (dueText.isBlank()) "Choose a payment date and time." else null
     )
 }
 
@@ -177,6 +184,7 @@ private fun ExpenseForm(group: Group) {
     var payerId by rememberSaveable(group.id) { mutableStateOf<String?>(null) }
     var participantIds by remember(group.id) { mutableStateOf(setOf<String>()) }
     var category by rememberSaveable(group.id) { mutableStateOf(ExpenseCategory.Other.name) }
+    var dueText by rememberSaveable(group.id) { mutableStateOf("") }
     var errors by remember(group.id) { mutableStateOf(ExpenseFormErrors()) }
 
     Text("Add expense", style = MaterialTheme.typography.titleMedium)
@@ -220,6 +228,14 @@ private fun ExpenseForm(group: Group) {
             .testTag("expenseCategory")
     )
 
+    TextInput(
+        label = "Due date and time",
+        value = dueText,
+        onValueChange = { dueText = it; errors = errors.copy(due = null) },
+        modifier = Modifier.testTag("expenseDue")
+    )
+    FieldError(errors.due, "dueError")
+
     Text("Shared by", style = MaterialTheme.typography.bodyLarge)
     group.members.forEach { member ->
         val checked = member.id in participantIds
@@ -246,10 +262,14 @@ private fun ExpenseForm(group: Group) {
     PrimaryButton(
         text = "Save expense",
         onClick = {
-            val result = validateExpenseForm(title, amountText, payerId, participantIds, group.members)
+            val dueAt = parseDue(dueText)
+            val result = validateExpenseForm(
+                title, amountText, payerId, participantIds, group.members,
+                dueText = if (dueAt == null) "" else dueText
+            )
             errors = result
             if (result.isValid) {
-                GroupStore.addExpense(
+                GroupStore.recordExpense(
                     group.id,
                     Expense(
                         title = title.trim(),
@@ -257,13 +277,15 @@ private fun ExpenseForm(group: Group) {
                         paidById = payerId!!,
                         participantIds = group.members.map { it.id }.filter { it in participantIds },
                         category = ExpenseCategory.valueOf(category)
-                    )
+                    ),
+                    dueAt!!
                 )
                 title = ""
                 amountText = ""
                 payerId = null
                 participantIds = emptySet()
                 category = ExpenseCategory.Other.name
+                dueText = ""
             }
         },
         modifier = Modifier
@@ -271,6 +293,12 @@ private fun ExpenseForm(group: Group) {
             .testTag("saveExpense")
     )
 }
+
+private val dueFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+private fun parseDue(text: String): Instant? = runCatching {
+    LocalDateTime.parse(text.trim(), dueFormatter).atZone(ZoneId.systemDefault()).toInstant()
+}.getOrNull()
 
 @Composable
 private fun FieldError(message: String?, tag: String) {
