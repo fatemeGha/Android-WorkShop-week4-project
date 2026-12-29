@@ -42,7 +42,9 @@ object GroupStore {
     }
 
     fun removeExpense(groupId: String, expenseId: String) {
-        updateGroup(groupId) { it.copy(expenses = it.expenses.filterNot { it.id == expenseId }) }
+        val group = groupById(groupId) ?: return
+        if (group.expenses.none { it.id == expenseId }) return
+        updateGroup(groupId) { it.copy(expenses = it.expenses.filterNot { expense -> expense.id == expenseId }) }
     }
 
     fun expensesByCategory(groupId: String, category: ExpenseCategory): List<Expense> =

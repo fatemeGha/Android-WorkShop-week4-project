@@ -29,11 +29,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
+import com.mse.expensesplit.data.Expense
 import com.mse.expensesplit.data.ExpenseCategory
 import com.mse.expensesplit.data.Group
 import com.mse.expensesplit.data.GroupStore
 import com.mse.expensesplit.data.SettlementCalculator
 import com.mse.expensesplit.data.expenseCategoryOptions
+import com.mse.expensesplit.ui.components.PrimaryButton
+import com.mse.expensesplit.ui.components.SecondaryButton
 import com.mse.expensesplit.ui.components.SelectInput
 import com.mse.expensesplit.ui.theme.Dimens
 import com.mse.expensesplit.ui.theme.OnPrimaryContainer
@@ -98,6 +102,7 @@ private fun ReceiptContent(group: Group, modifier: Modifier = Modifier) {
     } else {
         GroupStore.expensesByCategory(group.id, ExpenseCategory.valueOf(categoryFilter))
     }
+    var pendingDelete by rememberSaveable(group.id) { mutableStateOf<String?>(null) }
     val nameOf: (String) -> String = { id -> group.members.firstOrNull { it.id == id }?.name ?: "?" }
     val transfers = SettlementCalculator.calculateTransfers(group.members, group.expenses)
 
@@ -175,13 +180,36 @@ private fun ReceiptContent(group: Group, modifier: Modifier = Modifier) {
                                 color = OnSecondaryContainer
                             )
                         }
-                        Text(
-                            formatTomans(expense.amount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = OnSecondaryContainer
-                        )
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                formatTomans(expense.amount),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = OnSecondaryContainer
+                            )
+                            SecondaryButton(
+                                text = "Delete",
+                                onClick = { pendingDelete = expense.id },
+                                modifier = Modifier.testTag("deleteExpense_${expense.id}")
+                            )
+                        }
                     }
                 }
+            }
+        }
+
+        pendingDelete?.let { expenseId ->
+            val expense = group.expenses.firstOrNull { it.id == expenseId }
+            if (expense == null) {
+                pendingDelete = null
+            } else {
+                DeleteExpenseDialog(
+                    expense = expense,
+                    onConfirm = {
+                        GroupStore.removeExpense(group.id, expense.id)
+                        pendingDelete = null
+                    },
+                    onDismiss = { pendingDelete = null }
+                )
             }
         }
 
@@ -219,6 +247,46 @@ private fun ReceiptContent(group: Group, modifier: Modifier = Modifier) {
                             color = Primary
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeleteExpenseDialog(
+    expense: Expense,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(Dimens.CornerRadius),
+            color = MaterialTheme.colorScheme.surfaceVariant
+        ) {
+            Column(
+                modifier = Modifier.padding(Dimens.spacingLg),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingMd)
+            ) {
+                Text("Delete expense?", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Delete ${expense.title}? This cannot be undone.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm)) {
+                    SecondaryButton(
+                        text = "Cancel",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PrimaryButton(
+                        text = "Delete",
+                        onClick = onConfirm,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("confirmDeleteExpense")
+                    )
                 }
             }
         }
