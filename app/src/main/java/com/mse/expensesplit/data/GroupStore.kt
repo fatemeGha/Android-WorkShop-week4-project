@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import java.time.Clock
 import java.time.Instant
+import androidx.compose.runtime.mutableStateMapOf
 
 /**
  * A named group of people sharing expenses, e.g. a trip or a flat-share.
@@ -22,7 +23,7 @@ data class Group(
 object GroupStore {
 
     private val groups: SnapshotStateList<Group> = mutableStateListOf()
-    private val tracked = linkedMapOf<String, TrackedExpense>()
+    private val tracked = mutableStateMapOf<String, TrackedExpense>()
 
     fun allGroups(): List<Group> = groups
 

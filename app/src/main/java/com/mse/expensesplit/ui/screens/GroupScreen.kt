@@ -11,12 +11,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +47,8 @@ import com.mse.expensesplit.ui.components.SelectInput
 import com.mse.expensesplit.ui.components.TextInput
 import com.mse.expensesplit.ui.theme.Dimens
 import java.time.Instant
-import java.time.LocalDateTime
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -184,8 +192,11 @@ private fun ExpenseForm(group: Group) {
     var payerId by rememberSaveable(group.id) { mutableStateOf<String?>(null) }
     var participantIds by remember(group.id) { mutableStateOf(setOf<String>()) }
     var category by rememberSaveable(group.id) { mutableStateOf(ExpenseCategory.Other.name) }
-    var dueText by rememberSaveable(group.id) { mutableStateOf("") }
+    var dueMillis by rememberSaveable(group.id) { mutableStateOf<Long?>(null) }
+    var showDatePicker by rememberSaveable(group.id) { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable(group.id) { mutableStateOf(false) }
     var errors by remember(group.id) { mutableStateOf(ExpenseFormErrors()) }
+    val dueText = dueMillis?.let { formatDue(Instant.ofEpochMilli(it)) }.orEmpty()
 
     Text("Add expense", style = MaterialTheme.typography.titleMedium)
     TextInput(
@@ -228,13 +239,43 @@ private fun ExpenseForm(group: Group) {
             .testTag("expenseCategory")
     )
 
-    TextInput(
-        label = "Due date and time",
-        value = dueText,
-        onValueChange = { dueText = it; errors = errors.copy(due = null) },
-        modifier = Modifier.testTag("expenseDue")
+    SecondaryButton(
+        text = if (dueText.isBlank()) "Choose payment date and time" else dueText,
+        onClick = { showDatePicker = true },
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("expenseDue")
     )
+    if (dueText.isNotBlank()) {
+        Text(
+            "Due $dueText",
+            modifier = Modifier.testTag("selectedDue"),
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
     FieldError(errors.due, "dueError")
+    if (showDatePicker) {
+        DueDatePicker(
+            onDateSelected = { selected ->
+                dueMillis = selected
+                showDatePicker = false
+                showTimePicker = true
+                errors = errors.copy(due = null)
+            },
+            onDismiss = { showDatePicker = false }
+        )
+    }
+    if (showTimePicker && dueMillis != null) {
+        DueTimePicker(
+            initial = Instant.ofEpochMilli(dueMillis!!),
+            onTimeSelected = { selected ->
+                dueMillis = selected.toEpochMilli()
+                showTimePicker = false
+                errors = errors.copy(due = null)
+            },
+            onDismiss = { showTimePicker = false }
+        )
+    }
 
     Text("Shared by", style = MaterialTheme.typography.bodyLarge)
     group.members.forEach { member ->
@@ -262,7 +303,7 @@ private fun ExpenseForm(group: Group) {
     PrimaryButton(
         text = "Save expense",
         onClick = {
-            val dueAt = parseDue(dueText)
+            val dueAt = dueMillis?.let(Instant::ofEpochMilli)
             val result = validateExpenseForm(
                 title, amountText, payerId, participantIds, group.members,
                 dueText = if (dueAt == null) "" else dueText
@@ -285,7 +326,7 @@ private fun ExpenseForm(group: Group) {
                 payerId = null
                 participantIds = emptySet()
                 category = ExpenseCategory.Other.name
-                dueText = ""
+                dueMillis = null
             }
         },
         modifier = Modifier
@@ -296,9 +337,73 @@ private fun ExpenseForm(group: Group) {
 
 private val dueFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
-private fun parseDue(text: String): Instant? = runCatching {
-    LocalDateTime.parse(text.trim(), dueFormatter).atZone(ZoneId.systemDefault()).toInstant()
-}.getOrNull()
+private fun formatDue(instant: Instant): String =
+    instant.atZone(ZoneId.systemDefault()).format(dueFormatter)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DueDatePicker(
+    onDateSelected: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val state = rememberDatePickerState()
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = { state.selectedDateMillis?.let(onDateSelected) },
+                enabled = state.selectedDateMillis != null,
+                modifier = Modifier.testTag("confirmDueDate")
+            ) { Text("Next") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    ) {
+        DatePicker(state = state, modifier = Modifier.testTag("dueDatePicker"))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DueTimePicker(
+    initial: Instant,
+    onTimeSelected: (Instant) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val zone = ZoneId.systemDefault()
+    val selectedDate = initial.atZone(zone).toLocalDate()
+    val state = rememberTimePickerState(initialHour = 18, initialMinute = 0, is24Hour = true)
+    Dialog(onDismissRequest = onDismiss) {
+        androidx.compose.material3.Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceVariant
+        ) {
+            Column(
+                modifier = Modifier.padding(Dimens.spacingLg),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingMd)
+            ) {
+                Text("Payment time", style = MaterialTheme.typography.titleMedium)
+                TimePicker(state = state, modifier = Modifier.testTag("dueTimePicker"))
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm)) {
+                    SecondaryButton(text = "Cancel", onClick = onDismiss, modifier = Modifier.weight(1f))
+                    PrimaryButton(
+                        text = "Set time",
+                        onClick = {
+                            val date = LocalDate.of(selectedDate.year, selectedDate.month, selectedDate.dayOfMonth)
+                            val time = LocalTime.of(state.hour, state.minute)
+                            onTimeSelected(date.atTime(time).atZone(zone).toInstant())
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("confirmDueTime")
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun FieldError(message: String?, tag: String) {
